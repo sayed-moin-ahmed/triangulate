@@ -1,0 +1,21 @@
+.gitignore
+  s_6d5fe78749c7c5::t_14395cd5b9f95b 1-7
+commands/triangulate.md
+  s_6d5fe78749c7c5::t_b9ebd1dca8a594 1-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.16",
+  "base_commit_sha": "b2fa0250a757580818c801951e761dcd0d8c58e2",
+  "prompts": {},
+  "sessions": {
+    "s_6d5fe78749c7c5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1011232f-fe35-493d-b068-58db1080ee10",
+        "model": "claude-opus-5"
+      },
+      "human_author": "sayed <sayed.moin.85@gmail.com>"
+    }
+  }
+}
