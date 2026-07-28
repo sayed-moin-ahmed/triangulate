@@ -1,0 +1,7 @@
+# Build scaffolding — superseded, kept local only
+DESIGN.md
+PLAN.md
+
+.DS_Store
+__pycache__/
+*.pyc
