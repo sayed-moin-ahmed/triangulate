@@ -82,9 +82,11 @@ persona by name. A finding flagged by two or more personas escalates one severit
 Rules: no LGTM - if a persona finds nothing, name the most fragile assumption it can see
 instead, and label that one UNSUPPORTED so it is not counted as a defect. No hedging: state
 each failure concretely, never "might possibly". Read whole units, not just the changed lines.
-Report every section above IN FULL. Then, as the very last line of that full report, append a
-single verdict line of this exact form (the verdict never replaces the report):
-VERDICT: BLOCK (one or more critical) | CONCERNS (two or more warnings) | CLEAN (notes only)'
+Report every section above IN FULL - the verdict never replaces the report. Then append your verdict
+as the very last line, naming exactly ONE label: BLOCK if any finding is critical, otherwise CONCERNS
+if two or more warnings, otherwise CLEAN. Print only the label you chose and nothing else on that
+line; do not reprint the alternatives. A correctly formatted final line looks like:
+VERDICT: CONCERNS'
 
 P1="You are the FAILURE-MODE HUNTER. Attack this plan by finding how it breaks in production.
 For each objection give a concrete chain: trigger -> what fails -> consequence. Reject vague
@@ -237,9 +239,12 @@ enough — push it once, then record the miss.
 Read both structured summaries from Step 3 and produce a reconciled output:
 
 1. Identify every objection that appears in **both** critics' feedback → mark **HIGH PRIORITY**.
-   **Exception — the echo rule:** if both agents raised it from the *same* persona (identical `Source:`),
-   it is **one** finding, not consensus. Score it as a single-critic objection. Independent corroboration
-   requires *different* sources: lens+persona, or two different personas.
+   **Exception — the echo rule:** a persona shared by both agents contributes **one** finding, not
+   consensus. Critics attribute a single objection to *several* sources (`Flagged by: SABOTEUR, SECURITY
+   AUDITOR` is real codex output), so do not test for identical `Source:` lists — **collapse each shared
+   persona's contribution, then ask what is left.** The objection survives as consensus only if at least
+   one agent also reached it from a source the other did not share (its lens, or a persona the other did
+   not flag). If collapsing the shared personas leaves nothing, score it as a single-critic objection.
 2. Identify objections raised by only one critic → note as **LOW CONFIDENCE**.
 3. Resolve contradictions where possible with a brief rationale; if not resolvable, label **UNRESOLVED**, note the contradiction explicitly, and surface it to the user for a judgment call before proceeding.
 4. Fold in the persona verdicts: a `BLOCK` from either critic means re-examine that critic's criticals
