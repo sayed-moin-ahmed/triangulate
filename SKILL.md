@@ -26,21 +26,93 @@ Identify the artifact under review: a plan, design doc, finding, or hypothesis. 
 Issue both Bash calls in a **single message** so they run concurrently. Replace `<artifact>` with the
 full Step 1 summary. Use these invocations verbatim — every flag is load-bearing (see the table below).
 
-Set `P` to the critique prompt, then issue both calls. **Neither critic needs a permission-skipping
-flag** — both run under their safe defaults. All flags verified against vendor docs + live runs 2026-07-28.
+**Give each critic a different adversarial lens — never the same prompt twice.** Two identical skeptics
+inherit the same mental model of the artifact, so their objections correlate and you mistake that
+correlation for corroboration. Different lenses have *different definitions of "wrong"*, which is the same
+reason two vendors are used at all.
+
+| Lens | Assigned to | Attacks |
+|---|---|---|
+| **Failure-Mode Hunter** | codex | How this breaks in production. Must give a concrete trigger → consequence chain, not a category of risk |
+| **Premise Auditor** | agy | The *unstated assumptions* the plan rests on, and what happens when each is false. Attacks the reasoning, not the outcome |
+| **Alternative Advocate** (hard gate only) | either | Opportunity cost — a simpler/cheaper approach that makes this plan unnecessary |
+
+Each lens must also **steelman**: state what would have to be true for the plan to be correct. A critic
+that only attacks is easy to dismiss; one that names its own defeat condition is not.
+
+### The adversarial sweep — every agent runs all three personas
+
+**On top of its lens, each agent runs the same three hostile personas** (Saboteur / New Hire / Security
+Auditor, per CLAUDE.md → Adversarial Review) and reports findings under each, closing with a verdict. The
+lens sets *where the critic looks first*; the personas are the floor it may not skip. Defined once as
+`$ADV` below and appended to every critic prompt — so any critic added later inherits it without a second
+edit.
+
+Three rules keep this from fighting the rest of the skill. They are load-bearing; do not drop them when
+editing the prompts:
+
+1. **Shared personas manufacture false consensus — de-correlate before counting.** Both agents receive the
+   same checklist, so Security Auditor will surface the same auth gap in both and Step 4 would promote it
+   to "consensus". **An overlap traceable to the same persona in both agents counts as ONE finding, not
+   two.** Only convergence from *different* personas, or from the lens rather than the checklist, is
+   independent corroboration.
+2. **`no LGTM` must not defeat the evidence gate.** The persona rule says a critic finding nothing did not
+   look hard enough. That *generates* findings on demand — exactly what Step 3's evidence gate rejects. So
+   a finding produced only to satisfy `no LGTM`, with no concrete trigger and no named assumption, is
+   recorded `UNSUPPORTED` and **cannot drive a BLOCK**.
+3. **Verdicts are inputs, not the decision.** Step 5 still escalates on the reconciled HIGH PRIORITY
+   count. A critic's `BLOCK` raises its findings for scrutiny; it does not by itself halt the run.
+
+**Neither critic needs a permission-skipping flag** — both run under their safe defaults. All flags
+verified against vendor docs + live runs 2026-07-28.
 
 ```bash
-P='Critique the following plan. Identify flaws, risks, and missing considerations. Be direct.
+A='<artifact>'
 
-<artifact>'
+# Shared adversarial sweep — appended to EVERY critic prompt. Single-quoted and free of
+# backticks/$/apostrophes: P1 and P2 are double-quoted, where a backtick would execute.
+ADV='Then run your lens through all THREE hostile personas below, reporting findings under each
+persona by name. A finding flagged by two or more personas escalates one severity level.
+  SABOTEUR: what breaks this in production - unvalidated input, inconsistent state, swallowed
+    errors, resource leaks, concurrency.
+  NEW HIRE: can this be maintained in six months - opaque names, magic numbers, one unit doing
+    three jobs, implicit knowledge, missing tests (new code without tests IS a finding).
+  SECURITY AUDITOR: where is the vulnerability - injection, authn/authz gaps, data exposure,
+    insecure defaults, secrets, dependency CVEs.
+Rules: no LGTM - if a persona finds nothing, name the most fragile assumption it can see
+instead, and label that one UNSUPPORTED so it is not counted as a defect. No hedging: state
+each failure concretely, never "might possibly". Read whole units, not just the changed lines.
+Report every section above IN FULL. Then, as the very last line of that full report, append a
+single verdict line of this exact form (the verdict never replaces the report):
+VERDICT: BLOCK (one or more critical) | CONCERNS (two or more warnings) | CLEAN (notes only)'
 
-# Critic A — codex. Default sandbox is already read-only; passed explicitly against config drift.
+P1="You are the FAILURE-MODE HUNTER. Attack this plan by finding how it breaks in production.
+For each objection give a concrete chain: trigger -> what fails -> consequence. Reject vague
+categories of risk; if you cannot name a trigger, do not raise it. Rank by severity.
+Then steelman: state what would have to be true for this plan to be correct. Be direct.
+
+$ADV
+
+$A"
+
+P2="You are the PREMISE AUDITOR. Do not attack the conclusion — attack the REASONING.
+List the unstated assumptions this plan depends on, and for each say what happens when it is
+false. Flag anything asserted without evidence, and any place the plan's stated goal does not
+follow from its mechanism. Rank by how load-bearing the assumption is.
+Then steelman: state what would have to be true for this plan to be correct. Be direct.
+
+$ADV
+
+$A"
+
+# Critic A — codex, Failure-Mode Hunter. Default sandbox is already read-only; passed explicitly
+# against config drift.
 C=$(mktemp -t tri-codex.XXXXXX)
-timeout 420 codex exec --skip-git-repo-check --sandbox read-only -o "$C" "$P" </dev/null >/dev/null 2>&1
+timeout 420 codex exec --skip-git-repo-check --sandbox read-only -o "$C" "$P1" </dev/null >/dev/null 2>&1
 cat "$C"
 
-# Critic B — agy (Antigravity). stream-json is REQUIRED — see the silent-empty trap below.
-timeout 420 agy --output-format stream-json --print-timeout 6m -p "$P" </dev/null 2>/dev/null \
+# Critic B — agy (Antigravity), Premise Auditor. stream-json is REQUIRED — see the silent-empty trap.
+timeout 420 agy --output-format stream-json --print-timeout 6m -p "$P2" </dev/null 2>/dev/null \
   | python3 -c '
 import sys, json
 out = []
@@ -125,29 +197,54 @@ material without the user's ok — ask, or run codex only.
 For each critic, produce one structured summary using the template below before moving to Step 4.
 
 ```
-## [codex | agy] Feedback
+## [codex — Failure-Mode Hunter | agy — Premise Auditor] Feedback
 
 ### Ranked Objections (highest severity first)
-1. <objection> — Severity: [HIGH | MEDIUM | LOW]
+1. <objection> — Severity: [HIGH | MEDIUM | LOW] — Source: [lens | SABOTEUR | NEW HIRE | SECURITY AUDITOR]
+   Failure scenario: <trigger → what fails → consequence>   (Hunter)
+   Assumption: <the unstated premise> → if false: <consequence>   (Auditor)
 2. ...
+
+### Adversarial sweep (one line per persona — "nothing found" is not an allowed answer)
+- SABOTEUR: <finding, or most fragile assumption marked UNSUPPORTED>
+- NEW HIRE: <finding, or most fragile assumption marked UNSUPPORTED>
+- SECURITY AUDITOR: <finding, or most fragile assumption marked UNSUPPORTED>
 
 ### Suggested Mitigations / Alternatives
 - <mitigation or alternative for each objection above>
 
+### Steelman (the critic's own defeat condition)
+- <what would have to be true for the plan to be correct>
+
 ### Points of Explicit Approval
 - <what the critic endorsed or found sound>
+
+VERDICT: [BLOCK | CONCERNS | CLEAN]
 ```
 
-Fill out one such block for codex and one for agy before proceeding.
+Fill out one such block for codex and one for agy before proceeding. **The `Source:` field is not
+decoration** — Step 4 needs it to tell independent corroboration from the same persona firing twice. An
+objection with no recorded source defaults to `UNSUPPORTED`.
+
+**The evidence gate — no free pass, no manufactured findings.** An objection with **no concrete failure
+scenario or named assumption** does not get to change the plan. Record it as `UNSUPPORTED` and move on.
+This is deliberate: a fluent critic will always produce *something*, and acting on unfalsifiable objections
+is how a review gate turns into busywork. Equally, a critic returning "no objections" has not looked hard
+enough — push it once, then record the miss.
 
 ### Step 4 — Reconcile via advisor()
 
 Read both structured summaries from Step 3 and produce a reconciled output:
 
 1. Identify every objection that appears in **both** critics' feedback → mark **HIGH PRIORITY**.
+   **Exception — the echo rule:** if both agents raised it from the *same* persona (identical `Source:`),
+   it is **one** finding, not consensus. Score it as a single-critic objection. Independent corroboration
+   requires *different* sources: lens+persona, or two different personas.
 2. Identify objections raised by only one critic → note as **LOW CONFIDENCE**.
 3. Resolve contradictions where possible with a brief rationale; if not resolvable, label **UNRESOLVED**, note the contradiction explicitly, and surface it to the user for a judgment call before proceeding.
-4. Produce a ranked action list ordered by priority.
+4. Fold in the persona verdicts: a `BLOCK` from either critic means re-examine that critic's criticals
+   before ranking — but a `BLOCK` resting only on `UNSUPPORTED` findings is discarded with that noted.
+5. Produce a ranked action list ordered by priority.
 
 Do not discard minority views — note them as LOW CONFIDENCE items.
 
@@ -158,6 +255,11 @@ Do not discard minority views — note them as LOW CONFIDENCE items.
 | No HIGH PRIORITY objections | Proceed with original plan; attach reconciled notes |
 | 1–2 HIGH PRIORITY objections | Revise plan to address them, then proceed |
 | 3+ HIGH PRIORITY objections or UNRESOLVED conflicts | Halt, present full reconciled report to user, await explicit approval |
+
+**Precedence:** the reconciled HIGH PRIORITY count governs this table. Persona verdicts
+(`BLOCK`/`CONCERNS`/`CLEAN`) are *inputs* to that count, never a parallel escalation path — otherwise the
+two systems disagree (a critic can return `CLEAN` while the other's findings reconcile to two HIGH
+PRIORITY, or `BLOCK` on a single unsupported hunch). Always report both, and act on the count.
 
 ## When to invoke this yourself
 
@@ -190,37 +292,66 @@ would inject an external-vendor call into every plan exit.
 
 **codex feedback (Step 3 template filled):**
 ```
-## codex Feedback
+## codex — Failure-Mode Hunter Feedback
 
 ### Ranked Objections
-1. Token revocation becomes impossible without a blocklist, reintroducing a store — Severity: HIGH
-2. Token expiry strategy is undefined — Severity: HIGH
+1. Token revocation becomes impossible without a blocklist, reintroducing a store — Severity: HIGH — Source: lens
+2. Token expiry strategy is undefined — Severity: HIGH — Source: lens
+
+### Adversarial sweep
+- SABOTEUR: admin disables an account -> the already-issued token keeps working -> compromised account stays live
+- NEW HIRE: claim shape is undocumented, so every consumer re-derives it — UNSUPPORTED (no trigger named)
+- SECURITY AUDITOR: a stolen token stays valid until expiry with no forced-logout path
 
 ### Suggested Mitigations / Alternatives
 - Define a short-lived token TTL and design a revocation blocklist if forced logout is required
 - Specify expiry policy before removing Redis
 
+### Steelman
+- Correct if no flow ever needs to invalidate a session before its TTL elapses
+
 ### Points of Explicit Approval
 - Cost reduction goal is valid
+
+VERDICT: BLOCK
 ```
 
 **agy feedback (Step 3 template filled):**
 ```
-## agy Feedback
+## agy — Premise Auditor Feedback
 
 ### Ranked Objections
-1. Logout and forced-expiry flows are undefined — Severity: HIGH
-2. Refresh token rotation strategy is missing — Severity: MEDIUM
+1. Assumes no product requirement for forced logout — if false, the whole migration reverses — Severity: HIGH — Source: lens
+2. Refresh token rotation strategy is missing — Severity: MEDIUM — Source: NEW HIRE
+
+### Adversarial sweep
+- SABOTEUR: clock skew between services -> tokens expire early or late -> intermittent 401s no one can reproduce
+- NEW HIRE: refresh rotation is unspecified, so each service invents its own
+- SECURITY AUDITOR: a stolen token stays valid until expiry with no forced-logout path
 
 ### Suggested Mitigations / Alternatives
-- Define explicit logout behaviour with short-lived access tokens
-- Add a refresh token rotation policy before proceeding
+- Confirm the forced-logout requirement with product before removing Redis
+- Add a refresh token rotation policy; pin a clock-skew tolerance
+
+### Steelman
+- Correct if forced logout is genuinely out of scope and TTLs are short enough to bound stolen-token risk
 
 ### Points of Explicit Approval
 - Cost reduction goal is valid
+
+VERDICT: CONCERNS
 ```
 
 **advisor() reconciled output:**
-> HIGH PRIORITY (consensus): token revocation and expiry strategy must be defined before migration. LOW CONFIDENCE: agy's refresh-token suggestion is sound but not unanimously endorsed. Action list: (1) define expiry policy, (2) design revocation mechanism, (3) re-evaluate Redis removal after (1) and (2).
+> **HIGH PRIORITY (independent corroboration):** pre-expiry invalidation is unresolved — codex reached it
+> through the failure-mode lens, agy through the premise lens. Two different lenses, so this is real
+> consensus. **Echo rule applied:** "stolen token valid until expiry" appears in both agents but from the
+> *same* SECURITY AUDITOR prompt → scored as **one** finding, folded into the above rather than counted as a
+> second consensus item. **LOW CONFIDENCE:** refresh rotation (agy, NEW HIRE) and clock skew (agy, SABOTEUR).
+> **Dropped:** codex NEW HIRE claim-shape note — UNSUPPORTED, no trigger.
+> Action list: (1) confirm the forced-logout requirement, (2) define expiry policy, (3) design revocation if
+> (1) is yes, (4) re-evaluate Redis removal after (1)–(3).
 
-**Result:** 2 HIGH PRIORITY objections → revise plan before proceeding.
+**Result:** 1 HIGH PRIORITY objection → revise plan, then proceed. Note codex returned `BLOCK` while the
+reconciled count says revise-and-proceed: **the count governs** (Step 5 precedence), and the `BLOCK` is
+reported alongside rather than treated as a halt.
