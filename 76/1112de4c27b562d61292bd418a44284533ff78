@@ -1,0 +1,20 @@
+SKILL.md
+  s_7135d75178b793::t_767b251a53aa32 242-247
+  s_7135d75178b793::t_75fb41822c5ce1 85-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.16",
+  "base_commit_sha": "761112de4c27b562d61292bd418a44284533ff78",
+  "prompts": {},
+  "sessions": {
+    "s_7135d75178b793": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3e6ab2c-e22d-4cb8-a729-8405ec382b01",
+        "model": "claude-opus-5"
+      },
+      "human_author": "sayed <sayed.moin.85@gmail.com>"
+    }
+  }
+}
