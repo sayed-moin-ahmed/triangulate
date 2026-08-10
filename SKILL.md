@@ -253,6 +253,13 @@ Read both structured summaries from Step 3 and produce a reconciled output:
 
 Do not discard minority views — note them as LOW CONFIDENCE items.
 
+**Staleness check (added 2026-08-10):** when a critic calls a claim WRONG but the claim rests on a
+passage you (or a worker) grep-verified from a *current* primary source — especially vendor docs
+describing features newer than the critic's training cutoff — the fetched source wins. Score the
+objection as critic training-data staleness, note the conflict, and do not let it drive a BLOCK.
+(Observed live: codex flagged two grep-verified Claude Code doc passages as "likely invented"; both
+were verbatim in the current docs.)
+
 ### Step 5 — Apply or escalate
 
 | Reconciled result | Action |
