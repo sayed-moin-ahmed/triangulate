@@ -1,0 +1,19 @@
+SKILL.md
+  s_fdf291772ce15a::t_1789e572050c76 256-262
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.21",
+  "base_commit_sha": "be8fcfb5360c853ced93a5fa1f6edb95a4793ba5",
+  "prompts": {},
+  "sessions": {
+    "s_fdf291772ce15a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b321e38-c27c-4fa2-91b3-6a04175688a8",
+        "model": "claude-fable-5"
+      },
+      "human_author": "sayed <sayed.moin.85@gmail.com>"
+    }
+  }
+}
